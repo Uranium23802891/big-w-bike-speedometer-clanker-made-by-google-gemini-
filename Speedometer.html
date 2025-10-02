@@ -1,0 +1,593 @@
+<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Max-Density Digital Bike Speedometer</title>
+<style>
+  /* --- Global & Base Styles --- */
+  body {
+    margin: 0;
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    /* Deep Space Background */
+    background: #11111B; 
+    color: #E0E0E0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    width: 100vw;
+    box-sizing: border-box;
+    overflow: hidden; 
+  }
+  
+  /* --- Dashboard Grid Layout (More Columns) --- */
+  #dashboard {
+    display: grid;
+    /* Three columns: Speed (2 parts), Real-time (1 part), Stats (1 part) */
+    grid-template-columns: 2fr 1fr 1fr; 
+    /* Two rows: Main display area and a bottom controls bar */
+    grid-template-rows: 1fr auto; 
+    gap: 8px; /* Tighter gap */
+    width: 98%; 
+    height: 98%; 
+    max-width: 1200px; 
+    padding: 10px; /* Reduced padding */
+    border-radius: 15px;
+    box-shadow: 0 0 20px rgba(0, 200, 255, 0.2); 
+    border: 1px solid rgba(0, 200, 255, 0.3);
+  }
+
+  /* --- Digital Font and Color Palette --- */
+  .active-value {
+    color: #00C8FF; 
+    text-shadow: 0 0 5px rgba(0, 200, 255, 0.5); 
+  }
+  .secondary-value {
+    color: #FFC000; /* Amber for secondary data */
+  }
+  .tertiary-value {
+    color: #38FF77; /* Green for new trip data */
+  }
+  .warning-color {
+    color: #FF5252;
+    text-shadow: 0 0 5px rgba(255, 82, 82, 0.5);
+  }
+  
+  /* --- 1. Main Speedometer Section (Large Left Column) --- */
+  #main-speed-container {
+    grid-column: 1 / 2; /* Left Column */
+    grid-row: 1 / 2; 
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: rgba(0, 0, 0, 0.3);
+    border-radius: 10px;
+    padding: 5px; 
+  }
+  #speed-label {
+    font-size: 3vh; 
+    text-transform: uppercase;
+    color: #8888AA;
+    margin-bottom: 5px;
+  }
+  #speed {
+    font-family: 'Digital-7', monospace; 
+    font-size: 22vh; /* MAXIMIZED FONT SIZE */
+    line-height: 1;
+    letter-spacing: -1.5vh; 
+    font-weight: bold;
+    margin: 0;
+    padding: 0;
+  }
+  
+  /* --- 2. Stats & Real-Time Data (Right Columns) --- */
+  #stats-panel-right {
+    grid-column: 2 / 4; 
+    grid-row: 1 / 2;
+    display: grid;
+    grid-template-columns: 1fr 1fr; 
+    grid-template-rows: repeat(4, 1fr); 
+    gap: 8px; 
+  }
+  
+  .stat-box {
+    background: rgba(0, 0, 0, 0.2);
+    border-left: 3px solid transparent; 
+    padding: 8px; 
+    border-radius: 5px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  .stat-label {
+    font-size: 1.6vh; 
+    color: #8888AA;
+    margin-bottom: 2px;
+    text-transform: uppercase;
+  }
+  .stat-value {
+    font-size: 3.8vh; 
+    font-weight: bold;
+    white-space: nowrap;
+  }
+
+  /* Specific Placement within the right panel (2x4 grid) */
+  #avg-speed-box { grid-column: 1 / 2; grid-row: 1 / 2; border-left-color: #00C8FF; }
+  #max-speed-box { grid-column: 1 / 2; grid-row: 2 / 3; border-left-color: #00C8FF; }
+  #time-box { grid-column: 2 / 3; grid-row: 1 / 2; border-left-color: #FFC000; }
+  #elapsed-time-box { grid-column: 2 / 3; grid-row: 2 / 3; border-left-color: #FFC000; }
+  #trip-distance-box { grid-column: 1 / 2; grid-row: 3 / 4; border-left-color: #38FF77; }
+  #alt-heading-box { grid-column: 2 / 3; grid-row: 3 / 4; border-left-color: #FFC000; }
+
+  /* Odometer/GPS Status (Bottom of Right Panel, Spanning Two Columns) */
+  #info-panel-bottom {
+    grid-column: 1 / 3; 
+    grid-row: 4 / 5;
+    background: rgba(0, 0, 0, 0.4);
+    border-left-color: #FFC000; 
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+  }
+  
+  #odometer-value-group { flex-shrink: 0; }
+  
+  #gps-status-group { 
+    display: flex; 
+    flex-direction: column; 
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  #odometer-value { font-size: 3vh; }
+  #status-message { font-size: 1.8vh; }
+  #accuracy-message { font-size: 1.5vh; color: #8888AA; }
+  
+  /* --- 3. Controls Bar (Bottom Row - Spans all columns) --- */
+  #controls-bar {
+    grid-column: 1 / 4; 
+    grid-row: 2 / 3;
+    background: rgba(0, 0, 0, 0.5);
+    padding: 8px 15px;
+    border-radius: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 50px;
+  }
+  #controls-left {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+  }
+  #limit-group {
+    display: flex;
+    align-items: center;
+    font-size: 1.8vh;
+    color: #E0E0E0;
+  }
+  #limit {
+    background: #333344;
+    color: #00C8FF;
+    border: 1px solid #00C8FF;
+    padding: 6px;
+    width: 50px;
+    margin: 0 5px;
+    text-align: center;
+    border-radius: 4px;
+  }
+  .control-button {
+    padding: 8px 12px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font-weight: bold;
+    transition: background 0.2s;
+    font-size: 1.8vh;
+  }
+  #toggle {
+    background: #00C8FF;
+    color: #11111B;
+  }
+  #start-btn {
+      background: #38FF77; /* Green for start */
+      color: #11111B;
+  }
+  #stop-btn {
+      background: #FF5252; /* Red for stop/reset */
+      color: #11111B;
+      display: none; /* Hide initially */
+  }
+  #orientation-btn {
+      background: #5A5A99; /* Neutral/Purple for screen control */
+      color: #FFFFFF;
+      margin-left: 10px;
+  }
+
+  /* --- Dynamic Warning State --- */
+  .warning {
+    background: #FF5252; 
+    color: #111 !important;
+    font-weight: bold;
+    animation: pulse 1s infinite alternate; 
+    border-radius: 5px;
+  }
+  .warning-text {
+      color: #FF5252 !important;
+      font-weight: bold;
+  }
+
+  @keyframes pulse {
+    from { box-shadow: 0 0 5px #FF5252; }
+    to { box-shadow: 0 0 15px #FF5252; }
+  }
+
+  /* Light Mode (Simplified for brevity but functional) */
+  body.light { background: #F0F0F5; color: #11111B; }
+  body.light .active-value { color: #2D63C4; text-shadow: none; }
+  body.light .secondary-value { color: #AA5500; }
+  body.light .tertiary-value { color: #008833; }
+  body.light #main-speed-container { background: #DCDCF0; }
+  body.light .stat-box { background: #E0E0E5; border-left-color: #2D63C4; }
+  body.light #controls-bar { background: #DCDCF0; }
+  body.light #info-panel-bottom { background: #E0E0E5; border-left-color: #AA5500;}
+  body.light #orientation-btn { background: #AAAAEE; color: #11111B; }
+</style>
+<link href="https://fonts.googleapis.com/css?family=VT323" rel="stylesheet"> 
+</head>
+<body>
+  
+  <div id="dashboard">
+    
+    <div id="main-speed-container">
+      <div id="speed-label">CURRENT SPEED IN KPH</div>
+      <div id="speed" class="active-value">0.0</div>
+    </div>
+    
+    <div id="stats-panel-right">
+      
+      <div id="avg-speed-box" class="stat-box">
+        <div class="stat-label">Average Speed (kph)</div>
+        <div id="avg-speed" class="stat-value active-value">0.0</div>
+      </div>
+      
+      <div id="time-box" class="stat-box">
+        <div class="stat-label">Current Time</div>
+        <div id="current-time" class="stat-value secondary-value">--:--:--</div>
+      </div>
+
+      <div id="max-speed-box" class="stat-box">
+        <div class="stat-label">Maximum Speed (kph)</div>
+        <div id="max-speed" class="stat-value active-value">0.0</div>
+      </div>
+
+      <div id="elapsed-time-box" class="stat-box">
+        <div class="stat-label">Trip Duration</div>
+        <div id="elapsed-time" class="stat-value secondary-value">00:00:00</div>
+      </div>
+
+      <div id="trip-distance-box" class="stat-box">
+        <div class="stat-label">Trip Distance (km)</div>
+        <div id="trip-distance" class="stat-value tertiary-value">0.00</div>
+      </div>
+
+      <div id="alt-heading-box" class="stat-box">
+        <div class="stat-label">Altitude (m) / Heading</div>
+        <div class="stat-value secondary-value">
+            <span id="altitude-value">--</span> m / <span id="heading-value">N/A</span>
+        </div>
+      </div>
+      
+      <div id="info-panel-bottom" class="stat-box">
+        
+        <div id="odometer-value-group">
+          <div class="stat-label">Total Odometer (km)</div>
+          <div id="odometer-value" class="stat-value active-value">0.00</div>
+        </div>
+
+        <div id="gps-status-group">
+          <div id="status-group">
+            <div id="status-message" class="active-value">AQUIRING GPS SIGNAL...</div>
+            <div id="accuracy-message">Accuracy: -- m</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <div id="controls-bar">
+      <div id="controls-left">
+          <div id="warning-text" class="warning-text"></div>
+          <button id="start-btn" class="control-button">START TRIP</button>
+          <button id="stop-btn" class="control-button">STOP & RESET TRIP</button>
+      </div>
+
+      <div id="limit-group">
+        Limit: <input id="limit" type="number" value="25" min="1" step="1"> kph
+      </div>
+
+      <div id="controls-right">
+          <button id="orientation-btn" class="control-button">Lock Landscape</button>
+          <button id="toggle" class="control-button">Light Mode</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+// --- Variables ---
+let last = null; 
+let totalDistance = 0; // meters (Lifetime odometer)
+let tripDistance = 0; // meters (Current trip)
+let samples = 0;
+let sumSpeed = 0; // kph
+let maxSpeed = 0; // kph
+let startTime = Date.now(); 
+let tripStartTime = null; 
+let tripRunning = false;
+let lightMode = false;
+let clockInterval = null;
+let orientationLocked = false;
+
+// --- DOM Elements ---
+const speedEl = document.getElementById('speed');
+const avgSpeedEl = document.getElementById('avg-speed');
+const maxSpeedEl = document.getElementById('max-speed');
+const odometerEl = document.getElementById('odometer-value');
+const tripDistanceEl = document.getElementById('trip-distance'); 
+const altitudeEl = document.getElementById('altitude-value');
+const headingEl = document.getElementById('heading-value');
+const limitEl = document.getElementById('limit');
+const statusMessageEl = document.getElementById('status-message');
+const accuracyMessageEl = document.getElementById('accuracy-message');
+const warningTextEl = document.getElementById('warning-text');
+const controlsBarEl = document.getElementById('controls-bar');
+const toggleBtn = document.getElementById('toggle');
+const currentTimeEl = document.getElementById('current-time');
+const elapsedTimeEl = document.getElementById('elapsed-time');
+const startBtn = document.getElementById('start-btn'); 
+const stopBtn = document.getElementById('stop-btn'); 
+const orientationBtn = document.getElementById('orientation-btn'); // NEW
+
+// --- Helper Functions ---
+
+function haversine(lat1, lon1, lat2, lon2){
+  const R = 6371000; 
+  const toRad = Math.PI/180;
+  const dLat = (lat2 - lat1) * toRad;
+  const dLon = (lon2 - lon1) * toRad;
+  const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+            Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) *
+            Math.sin(dLon/2) * Math.sin(dLon/2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+function formatTime(totalSeconds) {
+    if (isNaN(totalSeconds) || totalSeconds < 0) return "00:00:00";
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = Math.floor(totalSeconds % 60);
+    return [hours, minutes, seconds].map(v => v < 10 ? "0" + v : v).join(":");
+}
+
+function updateClock() {
+    // Current Time
+    const now = new Date();
+    currentTimeEl.textContent = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+
+    // Trip Duration
+    if (tripRunning && tripStartTime) {
+        const elapsedSeconds = (Date.now() - tripStartTime) / 1000;
+        elapsedTimeEl.textContent = formatTime(elapsedSeconds);
+    }
+}
+clockInterval = setInterval(updateClock, 1000); 
+updateClock(); 
+
+function getCardinalDirection(angle) {
+    if (angle === null) return 'N/A';
+    const directions = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    const index = Math.round((angle % 360 + 360) / 45) % 8; 
+    return directions[index];
+}
+
+// --- Event Handlers ---
+
+/**
+ * Handles the light mode toggle.
+ */
+toggleBtn.onclick = () => {
+  lightMode = !lightMode;
+  document.body.classList.toggle('light', lightMode);
+  toggleBtn.textContent = lightMode ? 'Dark Mode' : 'Light Mode';
+}
+
+/**
+ * Handles the screen orientation lock/unlock.
+ */
+orientationBtn.onclick = () => {
+    if (!('orientation' in screen && 'lock' in screen.orientation)) {
+        alert("Screen Orientation locking is not supported by your browser/device.");
+        return;
+    }
+    
+    if (!orientationLocked) {
+        screen.orientation.lock('landscape')
+            .then(() => {
+                orientationLocked = true;
+                orientationBtn.textContent = 'Unlock Rotation';
+            })
+            .catch((error) => {
+                alert("Lock failed. Ensure the page is fullscreen/PWA or check your device settings.");
+                console.error("Orientation lock error:", error);
+            });
+    } else {
+        screen.orientation.unlock();
+        orientationLocked = false;
+        orientationBtn.textContent = 'Lock Landscape';
+    }
+}
+
+
+/**
+ * START TRIP functionality.
+ */
+startBtn.onclick = () => {
+    if (!tripRunning) {
+        // Reset trip counters
+        tripDistance = 0;
+        samples = 0;
+        sumSpeed = 0;
+        maxSpeed = 0;
+        tripStartTime = Date.now();
+        elapsedTimeEl.textContent = "00:00:00";
+        tripDistanceEl.textContent = "0.00";
+        avgSpeedEl.textContent = "0.0";
+        maxSpeedEl.textContent = "0.0";
+
+        tripRunning = true;
+        startBtn.style.display = 'none';
+        stopBtn.style.display = 'block';
+        
+        // Indicate to user
+        statusMessageEl.textContent = "TRIP STARTED";
+    }
+}
+
+/**
+ * STOP TRIP functionality.
+ */
+stopBtn.onclick = () => {
+    if (tripRunning) {
+        tripRunning = false;
+        tripStartTime = null; // Stop the trip timer
+        
+        startBtn.style.display = 'block';
+        stopBtn.style.display = 'none';
+        
+        // Indicate to user
+        statusMessageEl.textContent = "TRIP ENDED";
+    }
+}
+
+
+/**
+ * The main geolocation success callback function.
+ */
+function handlePosition(p) {
+  const {coords, timestamp} = p;
+  const now = timestamp;
+  let speedMs = coords.speed;
+  let currentSpeedKPH;
+  const altitude = coords.altitude !== null ? coords.altitude.toFixed(0) : '--';
+  const heading = coords.heading !== null ? coords.heading : null;
+
+  // 1. Calculate Speed
+  if (speedMs == null || speedMs < 0) {
+    if (last) {
+      const dt = (now - last.t) / 1000; 
+      const d = haversine(last.lat, last.lon, coords.latitude, coords.longitude);
+      speedMs = dt > 0 ? (d / dt) : 0;
+    } else {
+      speedMs = 0;
+    }
+  }
+  currentSpeedKPH = speedMs * 3.6;
+  
+  // 2. Update all data points
+  speedEl.textContent = currentSpeedKPH.toFixed(1);
+  altitudeEl.textContent = altitude;
+
+  if (heading !== null) {
+      headingEl.textContent = `${getCardinalDirection(heading)} (${heading.toFixed(0)}°)`;
+  } else {
+      headingEl.textContent = 'N/A';
+  }
+
+  // Distance calculations
+  if (last) {
+    const d = haversine(last.lat, last.lon, coords.latitude, coords.longitude);
+    if (d > 0.5) { 
+        totalDistance += d; 
+        
+        if (tripRunning) {
+            tripDistance += d; 
+        }
+    }
+  }
+  
+  // Odometer always updates
+  odometerEl.textContent = (totalDistance / 1000).toFixed(2); 
+
+  // Trip stats only update if trip is running
+  if (tripRunning) {
+      tripDistanceEl.textContent = (tripDistance / 1000).toFixed(2); 
+
+      samples++;
+      sumSpeed += currentSpeedKPH; 
+      if (currentSpeedKPH > maxSpeed) maxSpeed = currentSpeedKPH;
+      
+      avgSpeedEl.textContent = (sumSpeed / samples).toFixed(1);
+      maxSpeedEl.textContent = maxSpeed.toFixed(1);
+
+  } else if (samples === 0) {
+      // Keep trip stats at 0.0 before start
+      tripDistanceEl.textContent = "0.00"; 
+      avgSpeedEl.textContent = "0.0";
+      maxSpeedEl.textContent = "0.0";
+  }
+
+
+  // Status/Accuracy Feedback
+  if (!tripRunning) {
+      statusMessageEl.textContent = 'GPS ACTIVE (Ready)';
+  }
+  accuracyMessageEl.textContent = `Accuracy: ${coords.accuracy.toFixed(1)} m`;
+
+  // 3. Speed Warning Check
+  const speedLimit = parseFloat(limitEl.value);
+  const isSpeeding = currentSpeedKPH > speedLimit + 0.5; 
+  
+  if (isSpeeding) {
+    controlsBarEl.classList.add('warning');
+    warningTextEl.textContent = `WARNING! Limit (${speedLimit} kph) EXCEEDED.`;
+  } else {
+    controlsBarEl.classList.remove('warning');
+    warningTextEl.textContent = '';
+  }
+
+  // 4. Save current position for next calculation
+  last = {lat: coords.latitude, lon: coords.longitude, t: now};
+}
+
+/**
+ * Handles geolocation errors.
+ */
+function handleError(err) {
+  statusMessageEl.textContent = 'GPS ERROR! (Check Permissions)';
+  accuracyMessageEl.textContent = 'Code ' + err.code + ': ' + err.message;
+  controlsBarEl.classList.add('warning'); 
+  warningTextEl.textContent = `GPS ERROR: Check Location Permissions.`;
+}
+
+// --- Main Execution ---
+if (!('geolocation' in navigator)) {
+  statusMessageEl.textContent = 'Geolocation not supported!';
+} else {
+  // Start tracking the user's position
+  navigator.geolocation.watchPosition(
+    handlePosition, 
+    handleError, 
+    {
+      enableHighAccuracy: true, 
+      maximumAge: 1000, 
+      timeout: 10000 
+    }
+  );
+}
+</script>
+</body>
+</html>
